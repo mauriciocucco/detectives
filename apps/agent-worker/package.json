@@ -1,0 +1,20 @@
+{
+  "name": "@detectives/agent-worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@detectives/case-engine": "workspace:*",
+    "@detectives/contracts": "workspace:*",
+    "@langchain/langgraph": "latest",
+    "openai": "latest"
+  },
+  "devDependencies": {
+    "tsx": "latest"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

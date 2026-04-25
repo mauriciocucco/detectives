@@ -1,0 +1,23 @@
+{
+  "name": "@detectives/web",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@detectives/contracts": "workspace:*",
+    "next": "latest",
+    "react": "latest",
+    "react-dom": "latest"
+  },
+  "devDependencies": {
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "typescript": "latest"
+  },
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev",
+    "start": "next start",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}
+

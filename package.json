@@ -1,0 +1,27 @@
+{
+  "name": "detectives",
+  "private": true,
+  "packageManager": "pnpm@10.29.3",
+  "scripts": {
+    "build": "pnpm -r build",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs postgres",
+    "db:seed": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && pnpm --filter @detectives/api build && node apps/api/dist/scripts/seed-demo.js",
+    "db:up": "docker compose up -d postgres",
+    "dev:api": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && pnpm --filter @detectives/api start:dev",
+    "dev:web": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/web dev",
+    "dev:worker": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && pnpm --filter @detectives/agent-worker dev",
+    "test:api": "pnpm test:api:memory",
+    "test:api:all": "pnpm test:api:memory && pnpm test:api:postgres",
+    "test:api:memory": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && pnpm --filter @detectives/api build && node apps/api/test/investigation-flow.test.mjs",
+    "test:api:postgres": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && pnpm --filter @detectives/api build && node apps/api/test/investigation-flow.test.mjs --postgres",
+    "test:case-engine": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && node packages/case-engine/test/case-loader.test.mjs",
+    "test:web": "node --experimental-strip-types apps/web/test/api-client.test.mjs",
+    "test:worker": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && pnpm --filter @detectives/agent-worker build && node apps/agent-worker/test/reply-regression.test.mjs",
+    "typecheck": "pnpm --filter @detectives/contracts build && pnpm --filter @detectives/case-engine build && pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "typescript": "latest"
+  }
+}

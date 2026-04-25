@@ -1,0 +1,35 @@
+{
+  "name": "@detectives/api",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@detectives/case-engine": "workspace:*",
+    "@detectives/contracts": "workspace:*",
+    "@fastify/helmet": "^13.0.2",
+    "@fastify/multipart": "^9.4.0",
+    "@langchain/langgraph": "latest",
+    "@nestjs/common": "latest",
+    "@nestjs/config": "latest",
+    "@nestjs/core": "latest",
+    "@nestjs/event-emitter": "latest",
+    "@nestjs/platform-fastify": "latest",
+    "@nestjs/throttler": "^6.5.0",
+    "class-transformer": "latest",
+    "class-validator": "latest",
+    "pg": "latest",
+    "reflect-metadata": "latest",
+    "rxjs": "latest"
+  },
+  "devDependencies": {
+    "@types/pg": "latest",
+    "ts-node": "latest",
+    "tsconfig-paths": "latest",
+    "tsx": "latest"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "start:dev": "node --watch --require ts-node/register --require tsconfig-paths/register src/main.ts",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit"
+  }
+}
