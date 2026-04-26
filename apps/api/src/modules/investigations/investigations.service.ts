@@ -62,16 +62,28 @@ export class InvestigationsService {
   async createInvestigation(caseId: string): Promise<InvestigationBootstrap> {
     const caseDefinition = await this.casesService.getCaseDefinition(caseId);
     const bootstrap = startInvestigationForCase(caseDefinition);
-    const runtimeSession = await this.runtimeGraph.synchronize(
-      caseDefinition,
-      bootstrap.session,
-    );
     const useDatabase = this.shouldUseDatabase();
     const storageMode = useDatabase ? "postgres" : "memory";
 
     if (useDatabase) {
       const persistedSession =
-        await this.investigationsRepository.createSession(runtimeSession);
+        await this.investigationsRepository.createSession(bootstrap.session);
+      const sessionWithPersistedThreadId: InvestigationSession =
+        persistedSession.runtime
+          ? {
+              ...persistedSession,
+              runtime: {
+                ...persistedSession.runtime,
+                threadId: persistedSession.id,
+              },
+            }
+          : persistedSession;
+      const runtimeSession = await this.runtimeGraph.synchronize(
+        caseDefinition,
+        sessionWithPersistedThreadId,
+      );
+      const synchronizedPersistedSession =
+        await this.investigationsRepository.saveSession(runtimeSession, []);
       const sessionToken = this.sessionTokenStore.generate(persistedSession.id);
 
       await this.investigationsRepository.setSessionToken(
@@ -89,11 +101,15 @@ export class InvestigationsService {
       );
 
       return {
-        ...hydrateInvestigationForCase(caseDefinition, persistedSession),
+        ...hydrateInvestigationForCase(caseDefinition, synchronizedPersistedSession),
         sessionToken,
       };
     }
 
+    const runtimeSession = await this.runtimeGraph.synchronize(
+      caseDefinition,
+      bootstrap.session,
+    );
     this.sessions.set(runtimeSession.id, runtimeSession);
 
     const sessionToken = this.sessionTokenStore.generate(runtimeSession.id);

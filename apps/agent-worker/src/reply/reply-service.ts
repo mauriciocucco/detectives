@@ -166,6 +166,23 @@ export async function resolveCharacterReply(
     request,
     normalizeReply(replyText) || graphResult.replyText,
   );
+  const latencyMs = elapsedSince(startedAt);
+
+  if (securedReply.reason === "guardrail_refusal") {
+    console.warn(
+      JSON.stringify({
+        event: "worker.guardrail.refusal",
+        timestamp: new Date().toISOString(),
+        caseId: request.caseId,
+        sessionId: request.sessionId,
+        characterId: request.character.id,
+        guardrailKind: securedReply.guardrail?.kind ?? "unknown",
+        ...(securedReply.guardrail?.matchedTerm
+          ? { matchedTerm: securedReply.guardrail.matchedTerm }
+          : {}),
+      }),
+    );
+  }
 
   return {
     content: securedReply.content,
@@ -173,13 +190,13 @@ export async function resolveCharacterReply(
       securedReply.reason === "generated"
         ? {
             ...trace,
-            latencyMs: elapsedSince(startedAt),
+            latencyMs,
           }
         : {
             ...trace,
             status: "fallback",
             reason: securedReply.reason,
-            latencyMs: elapsedSince(startedAt),
+            latencyMs,
           },
   };
 }

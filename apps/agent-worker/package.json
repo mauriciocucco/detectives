@@ -7,7 +7,8 @@
     "@detectives/case-engine": "workspace:*",
     "@detectives/contracts": "workspace:*",
     "@langchain/langgraph": "latest",
-    "openai": "latest"
+    "openai": "latest",
+    "zod": "^4.3.6"
   },
   "devDependencies": {
     "tsx": "latest"

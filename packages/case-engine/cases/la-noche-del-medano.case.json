@@ -57,6 +57,14 @@
   "evidence": [
     {
       "id": "pickup-camera-frame",
+      "content": {
+        "format": "technical_report",
+        "body": "Fotograma 23:48:17. La patente esta parcialmente tapada por agua y reflejo. Se distingue una camioneta utilitaria clara saliendo del complejo por el acceso de servicio, no por la barrera principal.",
+        "observations": ["El vehiculo sale con luces bajas y sin detenerse en recepcion.", "La hora queda antes del primer pedido de rescate."],
+        "contradictions": ["Contradice la version de que nadie uso el acceso de servicio despues de las 23:30."],
+        "relatedCharacterIds": ["celeste-ibarra", "ezequiel-acosta", "nicolas-soria"],
+        "relatedEvidenceIds": ["toll-ticket-copy", "cabin-master-key-log"]
+      },
       "title": "Captura de camioneta",
       "kind": "image",
       "description": "Fotograma nocturno de una camioneta utilitaria saliendo de la zona del complejo bajo lluvia.",
@@ -64,6 +72,14 @@
     },
     {
       "id": "last-phone-ping",
+      "content": {
+        "format": "technical_report",
+        "body": "Antenas B-17 y C-04 registran el ultimo handshake del telefono de Bruno Ledesma entre 00:12 y 00:19. La triangulacion abre un radio hacia bosque y medanos, lejos del centro y del recorrido natural hacia la ruta.",
+        "observations": ["El telefono no queda inmovil en el complejo.", "La senal cae antes de que circule el audio de rescate."],
+        "contradictions": ["No coincide con una fuga espontanea hacia el centro.", "Vuelve relevante cualquier casilla o guarda en zona sur."],
+        "relatedCharacterIds": ["celeste-ibarra"],
+        "relatedEvidenceIds": ["storage-shed-photo"]
+      },
       "title": "Última señal del teléfono",
       "kind": "document",
       "description": "Registro técnico que ubica el celular del desaparecido en un área cercana al bosque y los médanos antes del pedido de rescate.",
@@ -71,6 +87,14 @@
     },
     {
       "id": "ransom-audio-transcript",
+      "content": {
+        "format": "transcript",
+        "body": "Voz distorsionada: 'No llamen a la policia. Junten la plata y esperen instrucciones. Bruno esta bien si nadie se hace el vivo.' Pausa larga. Ruido de viento y una chapa vibrando.",
+        "observations": ["El texto suena leido, con pausas fuera de ritmo.", "El ruido ambiente sugiere un lugar liviano o precario."],
+        "contradictions": ["Circula demasiado temprano para un secuestro improvisado."],
+        "relatedCharacterIds": ["nadia-funes", "celeste-ibarra"],
+        "relatedEvidenceIds": ["storage-shed-photo"]
+      },
       "title": "Transcripción del audio de rescate",
       "kind": "audio",
       "description": "Mensaje de voz enviado desde una cuenta descartable con exigencias económicas y frases poco naturales.",
@@ -78,6 +102,14 @@
     },
     {
       "id": "cabin-master-key-log",
+      "content": {
+        "format": "plain_text",
+        "body": "Libro de recepcion: llave maestra retirada 23:31. Devolucion asentada 01:08 con la misma lapicera usada en el cierre de caja, pero sin firma del responsable.",
+        "observations": ["El registro existe, pero esta incompleto.", "La ventana horaria alcanza para abrir cabanas o accesos de servicio."],
+        "contradictions": ["Contradice la idea de que el tablero quedo cerrado toda la noche."],
+        "relatedCharacterIds": ["malena-quiroga", "nicolas-soria"],
+        "relatedEvidenceIds": ["pickup-camera-frame"]
+      },
       "title": "Registro de llaves maestras",
       "kind": "document",
       "description": "Control interno del complejo con un movimiento fuera de horario en el tablero de llaves.",
@@ -85,6 +117,14 @@
     },
     {
       "id": "toll-ticket-copy",
+      "content": {
+        "format": "plain_text",
+        "body": "Peaje Ruta 11, cabina 3. Paso registrado 00:41. Categoria utilitario liviano. Pago electronico asociado a una cuenta comercial del balneario.",
+        "observations": ["El horario ubica el utilitario fuera del rango declarado.", "La categoria coincide con la camioneta vista en camara."],
+        "contradictions": ["Ezequiel dijo que no salio de la zona del balneario despues de medianoche."],
+        "relatedCharacterIds": ["ezequiel-acosta"],
+        "relatedEvidenceIds": ["pickup-camera-frame"]
+      },
       "title": "Comprobante de peaje",
       "kind": "document",
       "description": "Ticket que contradice el horario declarado por uno de los sospechosos.",
@@ -92,6 +132,14 @@
     },
     {
       "id": "sand-sample-report",
+      "content": {
+        "format": "technical_report",
+        "body": "La muestra del baul contiene arena fina, restos vegetales secos y particulas oscuras compatibles con la zona sur de medanos. No coincide con arena limpia de estacionamiento ni playa central.",
+        "observations": ["El rastro aparece dentro del baul, no solo en alfombras.", "La mezcla vegetal apunta a un acceso poco transitado."],
+        "contradictions": ["Complica a quien niegue haber acercado un vehiculo a la casilla."],
+        "relatedCharacterIds": ["nicolas-soria", "malena-quiroga"],
+        "relatedEvidenceIds": ["storage-shed-photo"]
+      },
       "title": "Informe de muestras de arena",
       "kind": "document",
       "description": "Comparación simple entre arena hallada en un vehículo y arena de una zona de médanos apartada.",
@@ -99,6 +147,14 @@
     },
     {
       "id": "draft-sale-contract",
+      "content": {
+        "format": "markdown",
+        "body": "Borrador sin firma final. El lote 14-B aparece valuado por debajo de mercado. Hay una nota al margen: 'cerrar antes de que B.L. revise anexos'.",
+        "observations": ["El movil economico existe antes del supuesto secuestro.", "La urgencia por cerrar papeles no depende del rescate."],
+        "contradictions": ["Bardi minimiza los papeles, pero el borrador muestra presion real."],
+        "relatedCharacterIds": ["sergio-bardi", "malena-quiroga"],
+        "relatedEvidenceIds": ["ransom-audio-transcript"]
+      },
       "title": "Borrador de compraventa",
       "kind": "document",
       "description": "Contrato preliminar con cifras alteradas, firmas pendientes y referencias a un lote estratégico.",
@@ -106,6 +162,14 @@
     },
     {
       "id": "storage-shed-photo",
+      "content": {
+        "format": "technical_report",
+        "body": "Imagen tomada por patrulla a las 03:20. Puerta forzada desde afuera, soga cortada junto a una silla plastica y marcas de arrastre hacia el camino de arena.",
+        "observations": ["El lugar permite ocultar a alguien por unas horas sin llamar la atencion.", "Las marcas recientes conectan con un traslado rapido."],
+        "contradictions": ["La casilla vuelve insuficiente una teoria basada solo en extorsion telefonica."],
+        "relatedCharacterIds": ["celeste-ibarra", "nicolas-soria", "malena-quiroga"],
+        "relatedEvidenceIds": ["last-phone-ping", "sand-sample-report"]
+      },
       "title": "Foto de casilla de guardado",
       "kind": "image",
       "description": "Casilla aislada cerca de los médanos con marcas recientes de uso y una soga cortada.",
@@ -149,6 +213,12 @@
       "id": "celeste-medanos",
       "characterId": "celeste-ibarra",
       "keywords": ["medanos", "bosque", "casilla", "cautiverio", "zona sur"],
+      "trigger": {
+        "type": "keyword",
+        "characterId": "celeste-ibarra",
+        "anyKeywords": ["medanos", "bosque", "casilla", "cautiverio", "zona sur"],
+        "requiredEvidenceIds": ["last-phone-ping"]
+      },
       "unlockEvidenceIds": ["storage-shed-photo"],
       "unlockCharacterIds": ["malena-quiroga", "ezequiel-acosta", "nadia-funes", "sergio-bardi"],
       "systemEvent": "Celeste abrió la línea de investigación sobre una casilla usada para el cautiverio y habilitó nuevos contactos del entorno de Bruno.",

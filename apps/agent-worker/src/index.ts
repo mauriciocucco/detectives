@@ -7,6 +7,7 @@ import {
   CharacterReplyResponse,
 } from "@detectives/contracts";
 import { Annotation, END, MemorySaver, START, StateGraph } from "@langchain/langgraph";
+import { z } from "zod";
 
 import { composeLocalReply, normalizeReply } from "./reply/local-reply.js";
 import { createReplyProvider } from "./reply/provider-factory.js";
@@ -16,6 +17,18 @@ import {
 } from "./reply/reply-service.js";
 import { isSensitiveRequest } from "./reply/security.js";
 import { loadWorkspaceEnv } from "./workspace-env.js";
+
+const MAX_REPLY_BODY_BYTES = 128 * 1024;
+
+class WorkerRequestError extends Error {
+  constructor(
+    message: string,
+    readonly statusCode: number,
+  ) {
+    super(message);
+    this.name = "WorkerRequestError";
+  }
+}
 
 const TurnState = Annotation.Root({
   request: Annotation<CharacterReplyRequest>,
@@ -180,6 +193,135 @@ function buildReplyPlan(state: typeof TurnState.State): string {
   ].join(" ");
 }
 
+const MessageSchema = z
+  .object({
+    id: z.string().min(1),
+    author: z.enum(["player", "character", "system"]),
+    content: z.string(),
+    createdAt: z.string().min(1),
+    characterId: z.string().optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+  })
+  .passthrough();
+
+const CharacterSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    role: z.string().min(1),
+    demeanor: z.string().min(1),
+    voice: z.string().min(1),
+    avatarUrl: z.string().optional(),
+  })
+  .passthrough();
+
+const EvidenceSchema = z
+  .object({
+    id: z.string().min(1),
+    title: z.string().min(1),
+    kind: z.enum(["document", "image", "audio", "video"]),
+    description: z.string().min(1),
+    location: z.string().min(1),
+    content: z
+      .object({
+        format: z.enum(["plain_text", "markdown", "transcript", "technical_report"]),
+        body: z.string().min(1),
+        observations: z.array(z.string()).optional(),
+        contradictions: z.array(z.string()).optional(),
+        relatedCharacterIds: z.array(z.string()).optional(),
+        relatedEvidenceIds: z.array(z.string()).optional(),
+      })
+      .optional(),
+  })
+  .passthrough();
+
+const DialoguePolicySchema = z
+  .object({
+    objectives: z.array(z.string()),
+    allowedTopics: z.array(z.string()),
+    forbiddenTopics: z.array(z.string()),
+    deflectionTopics: z.array(z.string()),
+  })
+  .passthrough();
+
+const RelationshipSchema = z
+  .object({
+    targetCharacterId: z.string().min(1),
+    summary: z.string().min(1),
+    attitude: z.string().min(1),
+    disclosureLevel: z.enum(["avoid", "hint", "direct"]),
+    investigationUse: z.string().min(1),
+  })
+  .passthrough();
+
+const CharacterReplyRequestSchema = z
+  .object({
+    sessionId: z.string().min(1),
+    caseId: z.string().min(1),
+    caseTitle: z.string().min(1),
+    caseContext: z
+      .object({
+        promptProfile: z
+          .object({
+            caseInstructions: z.array(z.string()),
+            securityRules: z.array(z.string()),
+            characterInstructions: z.record(z.string(), z.string()),
+            refusalMessage: z.string().min(1),
+          })
+          .passthrough(),
+        allCharacters: z.array(CharacterSchema),
+        allEvidence: z.array(EvidenceSchema),
+        localReplyAddenda: z.record(z.string(), z.string()),
+        offTopicRedirects: z.record(z.string(), z.string()),
+        characterRelationships: z.record(z.string(), z.array(RelationshipSchema)),
+        characterDialoguePolicies: z.record(z.string(), DialoguePolicySchema),
+      })
+      .passthrough(),
+    character: CharacterSchema,
+    runtimeContext: z
+      .object({
+        phase: z.enum(["briefing", "fieldwork", "interrogation", "analysis", "accusation", "resolution"]),
+        turn: z.number().int().nonnegative(),
+        currentSceneId: z.string().min(1),
+        scene: z
+          .object({
+            id: z.string().min(1),
+            kind: z.enum(["briefing", "fieldwork", "interrogation", "analysis", "accusation", "resolution"]),
+            label: z.string().min(1),
+            objective: z.string().min(1),
+            tone: z.string().min(1),
+            focusCharacterIds: z.array(z.string()),
+            focusEvidenceIds: z.array(z.string()),
+          })
+          .passthrough(),
+        activeCharacterId: z.string().optional(),
+        lastSceneSummary: z.string().optional(),
+      })
+      .passthrough(),
+    dialoguePolicy: DialoguePolicySchema.optional(),
+    relationshipContext: z.array(RelationshipSchema),
+    playerMessage: z.string(),
+    unlockedCharacters: z.array(CharacterSchema),
+    unlockedEvidence: z.array(EvidenceSchema),
+    recentThreadMessages: z.array(MessageSchema),
+    flags: z.array(z.string()),
+    notes: z.array(z.string()),
+    systemEvents: z.array(z.string()),
+    fallbackResponse: z.string(),
+    matchedRuleResponse: z.string().optional(),
+  })
+  .passthrough();
+
+function validateCharacterReplyRequest(value: unknown): CharacterReplyRequest {
+  const parsed = CharacterReplyRequestSchema.safeParse(value);
+
+  if (!parsed.success) {
+    throw new WorkerRequestError("Invalid character reply request.", 400);
+  }
+
+  return parsed.data as CharacterReplyRequest;
+}
+
 export function createInvestigationGraph() {
   return new StateGraph(TurnState)
     .addNode("inspect_turn", async (state) => {
@@ -219,12 +361,24 @@ export function createInvestigationGraph() {
 
 async function readJsonBody<T>(request: IncomingMessage): Promise<T> {
   const chunks: Buffer[] = [];
+  let byteLength = 0;
 
   for await (const chunk of request) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    byteLength += buffer.byteLength;
+
+    if (byteLength > MAX_REPLY_BODY_BYTES) {
+      throw new WorkerRequestError("Request body is too large.", 413);
+    }
+
+    chunks.push(buffer);
   }
 
-  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T;
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as T;
+  } catch {
+    throw new WorkerRequestError("Invalid JSON request body.", 400);
+  }
 }
 
 function sendJson(response: ServerResponse, statusCode: number, payload: unknown): void {
@@ -282,7 +436,9 @@ async function bootstrapWorker(): Promise<void> {
       }
 
       if (request.method === "POST" && request.url === "/reply") {
-        const body = await readJsonBody<CharacterReplyRequest>(request);
+        const body = validateCharacterReplyRequest(
+          await readJsonBody<unknown>(request),
+        );
         try {
           const payload = await resolveCharacterReply(body, graph, replyProviderResolution);
           sendJson(response, 200, payload);
@@ -322,6 +478,17 @@ async function bootstrapWorker(): Promise<void> {
         message: "Not found",
       });
     } catch (error) {
+      if (error instanceof WorkerRequestError) {
+        logWorkerRecord("warn", "worker.request.rejected", {
+          statusCode: error.statusCode,
+          message: error.message,
+        });
+        sendJson(response, error.statusCode, {
+          message: error.message,
+        });
+        return;
+      }
+
       logWorkerRecord("error", "worker.request.failed", {
         message: error instanceof Error ? error.message : "Unknown worker request error",
         ...(error instanceof Error && error.stack ? { stack: error.stack } : {}),

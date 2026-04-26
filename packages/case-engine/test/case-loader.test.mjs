@@ -7,12 +7,13 @@ const validCaseFixture = JSON.parse(
 );
 
 const { loadCaseDefinitionsFromDirectory, parseCaseDefinition } = await import("../dist/case-loader.js");
-const {
-  createReplyRuntimeContext,
-  getCaseDefinition,
-  prepareMessageTurn,
-  resolveInvestigationRuntimeScene,
-  sendMessage,
+  const {
+    createReplyRuntimeContext,
+    getCaseDefinition,
+    prepareMessageTurnForCase,
+    prepareMessageTurn,
+    resolveInvestigationRuntimeScene,
+    sendMessage,
   startInvestigation,
   submitAccusationForCase,
 } = await import("../dist/index.js");
@@ -67,6 +68,60 @@ const tests = [
       );
       assert.equal(parsed.evidence[0].media?.asset?.source, "catalog");
       assert.equal(parsed.evidence[0].media?.derivatives[0]?.status, "pending");
+    },
+  },
+  {
+    name: "parseCaseDefinition accepts playable evidence content",
+    run: () => {
+      const enriched = structuredClone(validCaseFixture);
+      enriched.evidence[0].content = {
+        format: "technical_report",
+        body: "Fotograma analizado.",
+        observations: ["La camioneta sale por acceso lateral."],
+        contradictions: ["El horario no coincide con el relato."],
+        relatedCharacterIds: ["celeste-ibarra"],
+        relatedEvidenceIds: ["last-phone-ping"],
+      };
+
+      const parsed = parseCaseDefinition(enriched, "enriched");
+
+      assert.equal(parsed.evidence[0].content?.format, "technical_report");
+      assert.equal(parsed.evidence[0].content?.observations?.length, 1);
+      assert.deepEqual(parsed.evidence[0].content?.relatedEvidenceIds, ["last-phone-ping"]);
+    },
+  },
+  {
+    name: "parseCaseDefinition rejects evidence content references to unknown characters",
+    run: () => {
+      const broken = structuredClone(validCaseFixture);
+      broken.evidence[0].content = {
+        format: "plain_text",
+        body: "Dato roto.",
+        relatedCharacterIds: ["nadie"],
+      };
+
+      assert.throws(
+        () => parseCaseDefinition(broken, "broken"),
+        /evidence "pickup-camera-frame" content references unknown character "nadie"/i,
+      );
+    },
+  },
+  {
+    name: "parseCaseDefinition accepts keyword unlock triggers with required evidence",
+    run: () => {
+      const enriched = structuredClone(validCaseFixture);
+      enriched.rules[0].trigger = {
+        type: "keyword",
+        characterId: "malena-quiroga",
+        anyKeywords: ["llaves"],
+        allKeywords: ["tablero"],
+        requiredEvidenceIds: ["pickup-camera-frame"],
+      };
+
+      const parsed = parseCaseDefinition(enriched, "enriched");
+
+      assert.equal(parsed.rules[0].trigger?.type, "keyword");
+      assert.deepEqual(parsed.rules[0].trigger?.requiredEvidenceIds, ["pickup-camera-frame"]);
     },
   },
   {
@@ -240,6 +295,30 @@ const tests = [
 
       assert.equal(loaded.length >= 1, true);
       assert.equal(loaded.some((entry) => entry.summary.id === "la-noche-del-medano"), true);
+    },
+  },
+  {
+    name: "sendMessage honors keyword trigger required evidence gates",
+    run: () => {
+      const currentCase = structuredClone(getCaseDefinition("la-noche-del-medano"));
+      const ruleIndex = currentCase.rules.findIndex((rule) => rule.id === "celeste-medanos");
+      currentCase.rules[ruleIndex] = {
+        ...currentCase.rules[ruleIndex],
+        trigger: {
+          type: "keyword",
+          characterId: "celeste-ibarra",
+          anyKeywords: ["medanos"],
+          requiredEvidenceIds: ["sand-sample-report"],
+        },
+      };
+      const bootstrap = startInvestigation("la-noche-del-medano");
+      const prepared = prepareMessageTurnForCase(currentCase, bootstrap.session, {
+        characterId: "celeste-ibarra",
+        content: "Quiero hablar de medanos.",
+      });
+
+      assert.equal(prepared.systemEvents.length, 0);
+      assert.equal(prepared.matchedRuleId, undefined);
     },
   },
   {

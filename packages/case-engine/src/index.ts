@@ -20,6 +20,7 @@ import {
   MessageMetadata,
   SendMessageCommand,
   SendMessageResult,
+  UnlockRule,
 } from "@detectives/contracts";
 import { loadCaseDefinitionsFromDirectory } from "./case-loader.js";
 import {
@@ -462,6 +463,47 @@ function normalizeText(value: string): string {
     .toLowerCase();
 }
 
+function textIncludesKeyword(normalizedContent: string, keyword: string): boolean {
+  return normalizedContent.includes(normalizeText(keyword));
+}
+
+function ruleMatchesMessageTurn(
+  rule: UnlockRule,
+  session: InvestigationSession,
+  command: SendMessageCommand,
+): boolean {
+  const normalizedContent = normalizeText(command.content);
+
+  if (!rule.trigger) {
+    return (
+      rule.characterId === command.characterId &&
+      rule.keywords.some((keyword) => textIncludesKeyword(normalizedContent, keyword))
+    );
+  }
+
+  if (rule.trigger.type !== "keyword") {
+    return false;
+  }
+
+  const anyKeywords = rule.trigger.anyKeywords.length > 0
+    ? rule.trigger.anyKeywords
+    : rule.keywords;
+  const requiredEvidenceIds = rule.trigger.requiredEvidenceIds ?? [];
+  const requiredFlags = rule.trigger.requiredFlags ?? [];
+
+  return (
+    rule.trigger.characterId === command.characterId &&
+    anyKeywords.some((keyword) => textIncludesKeyword(normalizedContent, keyword)) &&
+    (rule.trigger.allKeywords ?? []).every((keyword) =>
+      textIncludesKeyword(normalizedContent, keyword),
+    ) &&
+    requiredEvidenceIds.every((evidenceId) =>
+      session.unlockedEvidenceIds.includes(evidenceId),
+    ) &&
+    requiredFlags.every((flag) => session.flags.includes(flag))
+  );
+}
+
 function createMessage(
   author: Message["author"],
   content: string,
@@ -683,13 +725,8 @@ export function prepareSynchronizedMessageTurn(
     throw new Error("Character is not unlocked for this investigation.");
   }
 
-  const normalizedContent = normalizeText(command.content);
   const matchedRule = caseWithCompanion.rules.find(
-    (rule) =>
-      rule.characterId === command.characterId &&
-      rule.keywords.some((keyword) =>
-        normalizedContent.includes(normalizeText(keyword)),
-      ),
+    (rule) => ruleMatchesMessageTurn(rule, synchronizedSession, command),
   );
 
   const nextSession: InvestigationSession = {

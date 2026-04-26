@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Post,
@@ -44,9 +45,11 @@ export class InvestigationsController {
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Get()
   listInvestigations(
-    @Query("caseId") caseId?: string,
+    @Query("caseId") _caseId?: string,
   ): Promise<InvestigationSessionSummary[]> {
-    return this.investigationsService.listSessions(caseId);
+    throw new ForbiddenException(
+      "Investigation listing is not public. Reopen a known session with its session token.",
+    );
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

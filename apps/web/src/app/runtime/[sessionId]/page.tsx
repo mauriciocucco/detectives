@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { InvestigationSessionSummary } from "@detectives/contracts";
 
 import { RuntimeAuditWorkbench } from "../../../components/runtime-audit-workbench";
-import { getInvestigation, listInvestigations } from "../../../lib/api";
+import { getInvestigation } from "../../../lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -54,10 +54,8 @@ export default async function RuntimeLabPage({ params }: RuntimeLabPageProps) {
   const { sessionId } = await params;
 
   try {
-    const [bootstrap, runtimeSessions] = await Promise.all([
-      getInvestigation(sessionId),
-      listInvestigations().catch(() => [] as InvestigationSessionSummary[]),
-    ]);
+    const bootstrap = await getInvestigation(sessionId);
+    const runtimeSessions: InvestigationSessionSummary[] = [];
     const runtime = bootstrap.session.runtime;
     const currentSessionIndex = runtimeSessions.findIndex(
       (summary) => summary.id === bootstrap.session.id,

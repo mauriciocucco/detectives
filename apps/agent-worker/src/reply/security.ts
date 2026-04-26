@@ -30,7 +30,10 @@ export function isSensitiveRequest(value: string): boolean {
   return SENSITIVE_PATTERNS.some((pattern) => pattern.test(value));
 }
 
-function mentionsLockedCaseData(request: CharacterReplyRequest, reply: string): boolean {
+function findLockedCaseDataMention(
+  request: CharacterReplyRequest,
+  reply: string,
+): string | null {
   const normalizedReply = normalizeLookup(reply);
   const unlockedCharacterIds = new Set(request.unlockedCharacters.map((character) => character.id));
   const unlockedEvidenceIds = new Set(request.unlockedEvidence.map((evidence) => evidence.id));
@@ -44,7 +47,7 @@ function mentionsLockedCaseData(request: CharacterReplyRequest, reply: string): 
 
   return [...lockedCharacterTerms, ...lockedEvidenceTerms]
     .map((term) => normalizeLookup(term))
-    .some((term) => term.length > 2 && normalizedReply.includes(term));
+    .find((term) => term.length > 2 && normalizedReply.includes(term)) ?? null;
 }
 
 export function secureReplyWithTrace(
@@ -53,6 +56,10 @@ export function secureReplyWithTrace(
 ): {
   content: string;
   reason: Extract<CharacterReplyReason, "generated" | "blank_reply" | "guardrail_refusal">;
+  guardrail?: {
+    kind: "sensitive_player_message" | "sensitive_reply" | "locked_case_data";
+    matchedTerm?: string;
+  };
 } {
   const normalizedCandidate = normalizeReply(candidateReply);
 
@@ -67,13 +74,32 @@ export function secureReplyWithTrace(
     return {
       content: request.caseContext.promptProfile.refusalMessage,
       reason: "guardrail_refusal",
+      guardrail: {
+        kind: "sensitive_player_message",
+      },
     };
   }
 
-  if (isSensitiveRequest(normalizedCandidate) || mentionsLockedCaseData(request, normalizedCandidate)) {
+  if (isSensitiveRequest(normalizedCandidate)) {
     return {
       content: request.caseContext.promptProfile.refusalMessage,
       reason: "guardrail_refusal",
+      guardrail: {
+        kind: "sensitive_reply",
+      },
+    };
+  }
+
+  const lockedCaseDataTerm = findLockedCaseDataMention(request, normalizedCandidate);
+
+  if (lockedCaseDataTerm) {
+    return {
+      content: request.caseContext.promptProfile.refusalMessage,
+      reason: "guardrail_refusal",
+      guardrail: {
+        kind: "locked_case_data",
+        matchedTerm: lockedCaseDataTerm,
+      },
     };
   }
 

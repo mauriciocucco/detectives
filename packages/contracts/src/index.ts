@@ -55,12 +55,28 @@ export interface EvidenceMedia {
   updatedAt?: string;
 }
 
+export type EvidenceContentFormat =
+  | "plain_text"
+  | "markdown"
+  | "transcript"
+  | "technical_report";
+
+export interface EvidenceContent {
+  format: EvidenceContentFormat;
+  body: string;
+  observations?: string[];
+  contradictions?: string[];
+  relatedCharacterIds?: string[];
+  relatedEvidenceIds?: string[];
+}
+
 export interface EvidenceSummary {
   id: string;
   title: string;
   kind: EvidenceKind;
   description: string;
   location: string;
+  content?: EvidenceContent;
   media?: EvidenceMedia;
 }
 
@@ -88,10 +104,32 @@ export interface CharacterDialoguePolicy {
   deflectionTopics: string[];
 }
 
+export type UnlockTrigger =
+  | {
+      type: "keyword";
+      characterId: string;
+      anyKeywords: string[];
+      allKeywords?: string[];
+      requiredEvidenceIds?: string[];
+      requiredFlags?: string[];
+    }
+  | {
+      type: "evidence_reviewed";
+      evidenceId: string;
+      requiredFlags?: string[];
+    }
+  | {
+      type: "accusation_partial";
+      suspectId: string;
+      requiredEvidenceIds?: string[];
+      requiredFlags?: string[];
+    };
+
 export interface UnlockRule {
   id: string;
   characterId: string;
   keywords: string[];
+  trigger?: UnlockTrigger;
   unlockEvidenceIds: string[];
   unlockCharacterIds: string[];
   systemEvent: string;

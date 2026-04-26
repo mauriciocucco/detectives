@@ -11,6 +11,8 @@ import {
   CharacterSummary,
   EvidenceAsset,
   EvidenceAssetSource,
+  EvidenceContent,
+  EvidenceContentFormat,
   EvidenceDerivative,
   EvidenceDerivativeStatus,
   EvidenceKind,
@@ -20,6 +22,7 @@ import {
   InvestigationStatus,
   RelationshipDisclosureLevel,
   UnlockRule,
+  UnlockTrigger,
 } from "@detectives/contracts";
 
 import { DatabaseService } from "../database/database.service";
@@ -75,6 +78,12 @@ const VALID_RELATIONSHIP_DISCLOSURE_LEVELS = new Set<RelationshipDisclosureLevel
   "avoid",
   "hint",
   "direct",
+]);
+const VALID_EVIDENCE_CONTENT_FORMATS = new Set<EvidenceContentFormat>([
+  "plain_text",
+  "markdown",
+  "transcript",
+  "technical_report",
 ]);
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
@@ -417,6 +426,35 @@ function readEvidenceMedia(value: unknown, label: string): EvidenceMedia {
   };
 }
 
+function readEvidenceContent(value: unknown, label: string): EvidenceContent {
+  if (!isObjectRecord(value)) {
+    throw new Error(`Invalid ${label}: expected an object.`);
+  }
+
+  const format = readString(value.format, `${label}.format`);
+
+  if (!VALID_EVIDENCE_CONTENT_FORMATS.has(format as EvidenceContentFormat)) {
+    throw new Error(`Invalid ${label}.format: unsupported evidence content format "${format}".`);
+  }
+
+  return {
+    format: format as EvidenceContentFormat,
+    body: readString(value.body, `${label}.body`),
+    ...(value.observations === undefined
+      ? {}
+      : { observations: readStringArray(value.observations, `${label}.observations`) }),
+    ...(value.contradictions === undefined
+      ? {}
+      : { contradictions: readStringArray(value.contradictions, `${label}.contradictions`) }),
+    ...(value.relatedCharacterIds === undefined
+      ? {}
+      : { relatedCharacterIds: readStringArray(value.relatedCharacterIds, `${label}.relatedCharacterIds`) }),
+    ...(value.relatedEvidenceIds === undefined
+      ? {}
+      : { relatedEvidenceIds: readStringArray(value.relatedEvidenceIds, `${label}.relatedEvidenceIds`) }),
+  };
+}
+
 function mapCharacter(row: CharacterRow): CharacterSummary {
   return {
     id: row.slug,
@@ -431,6 +469,9 @@ function mapCharacter(row: CharacterRow): CharacterSummary {
 function mapEvidence(row: EvidenceRow): EvidenceSummary {
   const media = isObjectRecord(row.metadata) && row.metadata.media !== undefined
     ? readEvidenceMedia(row.metadata.media, `evidence.metadata.media for ${row.slug}`)
+    : undefined;
+  const content = isObjectRecord(row.metadata) && row.metadata.content !== undefined
+    ? readEvidenceContent(row.metadata.content, `evidence.metadata.content for ${row.slug}`)
     : undefined;
   const normalizedMedia = media
     ? media
@@ -455,8 +496,72 @@ function mapEvidence(row: EvidenceRow): EvidenceSummary {
     kind: row.kind,
     description: row.description,
     location: row.location_label,
+    ...(content ? { content } : {}),
     ...(normalizedMedia ? { media: normalizedMedia } : {}),
   };
+}
+
+function readUnlockTrigger(value: unknown, label: string): UnlockTrigger {
+  if (!isObjectRecord(value)) {
+    throw new Error(`Invalid ${label}: expected an object.`);
+  }
+
+  const type = readString(value.type, `${label}.type`);
+
+  if (type === "keyword") {
+    return {
+      type,
+      characterId: readString(value.characterId, `${label}.characterId`),
+      anyKeywords:
+        value.anyKeywords === undefined
+          ? []
+          : readStringArray(value.anyKeywords, `${label}.anyKeywords`),
+      ...(value.allKeywords === undefined
+        ? {}
+        : { allKeywords: readStringArray(value.allKeywords, `${label}.allKeywords`) }),
+      ...(value.requiredEvidenceIds === undefined
+        ? {}
+        : {
+            requiredEvidenceIds: readStringArray(
+              value.requiredEvidenceIds,
+              `${label}.requiredEvidenceIds`,
+            ),
+          }),
+      ...(value.requiredFlags === undefined
+        ? {}
+        : { requiredFlags: readStringArray(value.requiredFlags, `${label}.requiredFlags`) }),
+    };
+  }
+
+  if (type === "evidence_reviewed") {
+    return {
+      type,
+      evidenceId: readString(value.evidenceId, `${label}.evidenceId`),
+      ...(value.requiredFlags === undefined
+        ? {}
+        : { requiredFlags: readStringArray(value.requiredFlags, `${label}.requiredFlags`) }),
+    };
+  }
+
+  if (type === "accusation_partial") {
+    return {
+      type,
+      suspectId: readString(value.suspectId, `${label}.suspectId`),
+      ...(value.requiredEvidenceIds === undefined
+        ? {}
+        : {
+            requiredEvidenceIds: readStringArray(
+              value.requiredEvidenceIds,
+              `${label}.requiredEvidenceIds`,
+            ),
+          }),
+      ...(value.requiredFlags === undefined
+        ? {}
+        : { requiredFlags: readStringArray(value.requiredFlags, `${label}.requiredFlags`) }),
+    };
+  }
+
+  throw new Error(`Invalid ${label}.type: unsupported unlock trigger type "${type}".`);
 }
 
 function mapRule(row: RuleRow): UnlockRule {
@@ -468,10 +573,23 @@ function mapRule(row: RuleRow): UnlockRule {
     throw new Error(`Invalid unlock_config for rule "${row.rule_slug}".`);
   }
 
+  const trigger = row.trigger_config.trigger === undefined
+    ? undefined
+    : readUnlockTrigger(row.trigger_config.trigger, `trigger_config.trigger for ${row.rule_slug}`);
+  const characterId =
+    trigger?.type === "keyword"
+      ? trigger.characterId
+      : readString(row.trigger_config.characterId, `trigger_config.characterId for ${row.rule_slug}`);
+  const keywords =
+    trigger?.type === "keyword"
+      ? trigger.anyKeywords
+      : readStringArray(row.trigger_config.keywords, `trigger_config.keywords for ${row.rule_slug}`);
+
   return {
     id: row.rule_slug,
-    characterId: readString(row.trigger_config.characterId, `trigger_config.characterId for ${row.rule_slug}`),
-    keywords: readStringArray(row.trigger_config.keywords, `trigger_config.keywords for ${row.rule_slug}`),
+    characterId,
+    keywords,
+    ...(trigger ? { trigger } : {}),
     unlockEvidenceIds: readStringArray(
       row.unlock_config.unlockEvidenceIds,
       `unlock_config.unlockEvidenceIds for ${row.rule_slug}`,

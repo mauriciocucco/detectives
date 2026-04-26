@@ -194,6 +194,10 @@ export async function seedDatabase(options: SeedDatabaseOptions): Promise<void> 
 
         for (const evidence of caseDefinition.evidence) {
           const media = evidence.media;
+          const metadata = {
+            ...(evidence.content ? { content: evidence.content } : {}),
+            ...(media ? { media } : {}),
+          };
 
           await client.query(
             `
@@ -225,7 +229,7 @@ export async function seedDatabase(options: SeedDatabaseOptions): Promise<void> 
               evidence.description,
               evidence.location,
               media?.asset?.storageKey ?? null,
-              JSON.stringify(media ? { media } : {}),
+              JSON.stringify(metadata),
             ],
           );
         }
@@ -267,8 +271,12 @@ export async function seedDatabase(options: SeedDatabaseOptions): Promise<void> 
               rule.response,
               rule.systemEvent,
               JSON.stringify({
-                characterId: rule.characterId,
-                keywords: rule.keywords,
+                ...(rule.trigger
+                  ? { trigger: rule.trigger }
+                  : {
+                      characterId: rule.characterId,
+                      keywords: rule.keywords,
+                    }),
               }),
               JSON.stringify({
                 unlockEvidenceIds: rule.unlockEvidenceIds,

@@ -28,6 +28,7 @@ function createBootstrap() {
     evidence: [],
     suspectIds: [],
     session: createSession(),
+    sessionToken: "token-1",
   };
 }
 
@@ -268,6 +269,41 @@ function createAccusationReviewResumeResult() {
   };
 }
 
+function installLocalStorageMock() {
+  const values = new Map();
+  const previous = globalThis.localStorage;
+
+  globalThis.localStorage = {
+    getItem(key) {
+      return values.has(key) ? values.get(key) : null;
+    },
+    setItem(key, value) {
+      values.set(key, String(value));
+    },
+    removeItem(key) {
+      values.delete(key);
+    },
+    clear() {
+      values.clear();
+    },
+    key(index) {
+      return Array.from(values.keys())[index] ?? null;
+    },
+    get length() {
+      return values.size;
+    },
+  };
+
+  return () => {
+    if (previous === undefined) {
+      delete globalThis.localStorage;
+      return;
+    }
+
+    globalThis.localStorage = previous;
+  };
+}
+
 async function withMockApi(routes, run) {
   const server = createServer(async (request, response) => {
     const route = routes[`${request.method} ${request.url}`];
@@ -283,6 +319,8 @@ async function withMockApi(routes, run) {
     if (route.delayMs) {
       await new Promise((resolve) => setTimeout(resolve, route.delayMs));
     }
+
+    route.assertRequest?.(request);
 
     response.writeHead(route.statusCode ?? 200, {
       "Content-Type": "application/json",
@@ -327,24 +365,68 @@ async function withMockApi(routes, run) {
 
 const tests = [
   {
+    name: "createInvestigation stores the session token and getInvestigation reuses it",
+    run: async () => {
+      const restoreStorage = installLocalStorageMock();
+
+      try {
+        await withMockApi(
+          {
+            "POST /v1/investigations": {
+              statusCode: 201,
+              body: createBootstrap(),
+            },
+            "GET /v1/investigations/session-1": {
+              assertRequest: (request) => {
+                assert.equal(request.headers["x-session-token"], "token-1");
+              },
+              body: createBootstrap(),
+            },
+          },
+          async ({ createInvestigation, getInvestigation, getRememberedInvestigationSession }) => {
+            const created = await createInvestigation("la-noche-del-medano");
+            const remembered = getRememberedInvestigationSession("la-noche-del-medano");
+
+            assert.equal(created.sessionToken, "token-1");
+            assert.equal(remembered?.sessionId, "session-1");
+
+            const resumed = await getInvestigation("session-1");
+            assert.equal(resumed.session.id, "session-1");
+          },
+        );
+      } finally {
+        restoreStorage();
+      }
+    },
+  },
+  {
     name: "postMessage allows slower chat responses than the default request budget",
     run: async () => {
-      await withMockApi(
-        {
-          "POST /v1/investigations/session-1/messages": {
-            delayMs: 2_600,
-            body: createSendMessageResult(),
+      const restoreStorage = installLocalStorageMock();
+      try {
+        await withMockApi(
+          {
+            "POST /v1/investigations/session-1/messages": {
+              delayMs: 2_600,
+              assertRequest: (request) => {
+                assert.equal(request.headers["x-session-token"], "token-1");
+              },
+              body: createSendMessageResult(),
+            },
           },
-        },
-        async ({ postMessage }) => {
-          const result = await postMessage("session-1", {
-            characterId: "vera-salcedo",
-            content: "Hola Vera, todo bien?",
-          });
+          async ({ postMessage, rememberInvestigationSession }) => {
+            rememberInvestigationSession(createBootstrap());
+            const result = await postMessage("session-1", {
+              characterId: "vera-salcedo",
+              content: "Hola Vera, todo bien?",
+            });
 
-          assert.equal(result.session.id, "session-1");
-        },
-      );
+            assert.equal(result.session.id, "session-1");
+          },
+        );
+      } finally {
+        restoreStorage();
+      }
     },
   },
   {

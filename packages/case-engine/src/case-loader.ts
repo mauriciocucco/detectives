@@ -13,6 +13,8 @@ import {
   CharacterSummary,
   EvidenceAsset,
   EvidenceAssetSource,
+  EvidenceContent,
+  EvidenceContentFormat,
   EvidenceDerivative,
   EvidenceDerivativeStatus,
   EvidenceKind,
@@ -22,6 +24,7 @@ import {
   InvestigationStatus,
   RelationshipDisclosureLevel,
   UnlockRule,
+  UnlockTrigger,
 } from "@detectives/contracts";
 
 export const CASE_FILE_SUFFIX = ".case.json";
@@ -39,6 +42,12 @@ const VALID_EVIDENCE_DERIVATIVE_STATUSES = new Set<EvidenceDerivativeStatus>([
   "failed",
 ]);
 const VALID_EVIDENCE_ASSET_SOURCES = new Set<EvidenceAssetSource>(["catalog", "ingested"]);
+const VALID_EVIDENCE_CONTENT_FORMATS = new Set<EvidenceContentFormat>([
+  "plain_text",
+  "markdown",
+  "transcript",
+  "technical_report",
+]);
 const VALID_INVESTIGATION_STATUSES = new Set<InvestigationStatus>(["active", "partial", "solved"]);
 const VALID_RELATIONSHIP_DISCLOSURE_LEVELS = new Set<RelationshipDisclosureLevel>([
   "avoid",
@@ -364,6 +373,47 @@ function parseEvidenceMedia(value: unknown, source: string): EvidenceMedia {
   };
 }
 
+function parseEvidenceContent(value: unknown, source: string): EvidenceContent {
+  if (!isObjectRecord(value)) {
+    throw new Error(`Invalid ${source}: expected an object.`);
+  }
+
+  const format = parseNonEmptyString(value.format, `${source}.format`);
+
+  if (!VALID_EVIDENCE_CONTENT_FORMATS.has(format as EvidenceContentFormat)) {
+    throw new Error(
+      `Invalid ${source}.format: unsupported evidence content format "${format}".`,
+    );
+  }
+
+  return {
+    format: format as EvidenceContentFormat,
+    body: parseNonEmptyString(value.body, `${source}.body`),
+    ...(value.observations === undefined
+      ? {}
+      : { observations: parseStringArray(value.observations, `${source}.observations`) }),
+    ...(value.contradictions === undefined
+      ? {}
+      : { contradictions: parseStringArray(value.contradictions, `${source}.contradictions`) }),
+    ...(value.relatedCharacterIds === undefined
+      ? {}
+      : {
+          relatedCharacterIds: parseStringArray(
+            value.relatedCharacterIds,
+            `${source}.relatedCharacterIds`,
+          ),
+        }),
+    ...(value.relatedEvidenceIds === undefined
+      ? {}
+      : {
+          relatedEvidenceIds: parseStringArray(
+            value.relatedEvidenceIds,
+            `${source}.relatedEvidenceIds`,
+          ),
+        }),
+  };
+}
+
 function parseEvidenceSummary(value: unknown, source: string): EvidenceSummary {
   if (!isObjectRecord(value)) {
     throw new Error(`Invalid ${source}: expected an object.`);
@@ -375,8 +425,74 @@ function parseEvidenceSummary(value: unknown, source: string): EvidenceSummary {
     kind: parseEvidenceKind(value.kind, `${source}.kind`),
     description: parseNonEmptyString(value.description, `${source}.description`),
     location: parseNonEmptyString(value.location, `${source}.location`),
+    ...(value.content === undefined
+      ? {}
+      : { content: parseEvidenceContent(value.content, `${source}.content`) }),
     ...(value.media === undefined ? {} : { media: parseEvidenceMedia(value.media, `${source}.media`) }),
   };
+}
+
+function parseUnlockTrigger(value: unknown, source: string): UnlockTrigger {
+  if (!isObjectRecord(value)) {
+    throw new Error(`Invalid ${source}: expected an object.`);
+  }
+
+  const type = parseNonEmptyString(value.type, `${source}.type`);
+
+  if (type === "keyword") {
+    return {
+      type,
+      characterId: parseNonEmptyString(value.characterId, `${source}.characterId`),
+      anyKeywords:
+        value.anyKeywords === undefined
+          ? []
+          : parseStringArray(value.anyKeywords, `${source}.anyKeywords`),
+      ...(value.allKeywords === undefined
+        ? {}
+        : { allKeywords: parseStringArray(value.allKeywords, `${source}.allKeywords`) }),
+      ...(value.requiredEvidenceIds === undefined
+        ? {}
+        : {
+            requiredEvidenceIds: parseStringArray(
+              value.requiredEvidenceIds,
+              `${source}.requiredEvidenceIds`,
+            ),
+          }),
+      ...(value.requiredFlags === undefined
+        ? {}
+        : { requiredFlags: parseStringArray(value.requiredFlags, `${source}.requiredFlags`) }),
+    };
+  }
+
+  if (type === "evidence_reviewed") {
+    return {
+      type,
+      evidenceId: parseNonEmptyString(value.evidenceId, `${source}.evidenceId`),
+      ...(value.requiredFlags === undefined
+        ? {}
+        : { requiredFlags: parseStringArray(value.requiredFlags, `${source}.requiredFlags`) }),
+    };
+  }
+
+  if (type === "accusation_partial") {
+    return {
+      type,
+      suspectId: parseNonEmptyString(value.suspectId, `${source}.suspectId`),
+      ...(value.requiredEvidenceIds === undefined
+        ? {}
+        : {
+            requiredEvidenceIds: parseStringArray(
+              value.requiredEvidenceIds,
+              `${source}.requiredEvidenceIds`,
+            ),
+          }),
+      ...(value.requiredFlags === undefined
+        ? {}
+        : { requiredFlags: parseStringArray(value.requiredFlags, `${source}.requiredFlags`) }),
+    };
+  }
+
+  throw new Error(`Invalid ${source}.type: unsupported unlock trigger type "${type}".`);
 }
 
 function parseUnlockRule(value: unknown, source: string): UnlockRule {
@@ -384,10 +500,21 @@ function parseUnlockRule(value: unknown, source: string): UnlockRule {
     throw new Error(`Invalid ${source}: expected an object.`);
   }
 
+  const trigger = value.trigger === undefined ? undefined : parseUnlockTrigger(value.trigger, `${source}.trigger`);
+  const characterId =
+    value.characterId === undefined && trigger?.type === "keyword"
+      ? trigger.characterId
+      : parseNonEmptyString(value.characterId, `${source}.characterId`);
+  const keywords =
+    value.keywords === undefined && trigger?.type === "keyword"
+      ? trigger.anyKeywords
+      : parseStringArray(value.keywords, `${source}.keywords`);
+
   return {
     id: parseNonEmptyString(value.id, `${source}.id`),
-    characterId: parseNonEmptyString(value.characterId, `${source}.characterId`),
-    keywords: parseStringArray(value.keywords, `${source}.keywords`),
+    characterId,
+    keywords,
+    ...(trigger ? { trigger } : {}),
     unlockEvidenceIds: parseStringArray(value.unlockEvidenceIds, `${source}.unlockEvidenceIds`),
     unlockCharacterIds: parseStringArray(value.unlockCharacterIds, `${source}.unlockCharacterIds`),
     systemEvent: parseNonEmptyString(value.systemEvent, `${source}.systemEvent`),
@@ -488,6 +615,24 @@ function ensureKnownIds(caseDefinition: CaseDefinition, source: string): void {
     }
   }
 
+  for (const evidence of caseDefinition.evidence) {
+    for (const relatedCharacterId of evidence.content?.relatedCharacterIds ?? []) {
+      if (!characterIds.has(relatedCharacterId)) {
+        throw new Error(
+          `Invalid ${source}: evidence "${evidence.id}" content references unknown character "${relatedCharacterId}".`,
+        );
+      }
+    }
+
+    for (const relatedEvidenceId of evidence.content?.relatedEvidenceIds ?? []) {
+      if (!evidenceIds.has(relatedEvidenceId)) {
+        throw new Error(
+          `Invalid ${source}: evidence "${evidence.id}" content references unknown evidence "${relatedEvidenceId}".`,
+        );
+      }
+    }
+  }
+
   if (!characterIds.has(caseDefinition.culpritId)) {
     throw new Error(`Invalid ${source}: culprit "${caseDefinition.culpritId}" does not exist.`);
   }
@@ -513,6 +658,44 @@ function ensureKnownIds(caseDefinition: CaseDefinition, source: string): void {
   for (const rule of caseDefinition.rules) {
     if (!characterIds.has(rule.characterId)) {
       throw new Error(`Invalid ${source}: rule "${rule.id}" references unknown character "${rule.characterId}".`);
+    }
+
+    if (rule.trigger?.type === "keyword") {
+      if (!characterIds.has(rule.trigger.characterId)) {
+        throw new Error(
+          `Invalid ${source}: rule "${rule.id}" trigger references unknown character "${rule.trigger.characterId}".`,
+        );
+      }
+
+      for (const requiredEvidenceId of rule.trigger.requiredEvidenceIds ?? []) {
+        if (!evidenceIds.has(requiredEvidenceId)) {
+          throw new Error(
+            `Invalid ${source}: rule "${rule.id}" trigger requires unknown evidence "${requiredEvidenceId}".`,
+          );
+        }
+      }
+    }
+
+    if (rule.trigger?.type === "evidence_reviewed" && !evidenceIds.has(rule.trigger.evidenceId)) {
+      throw new Error(
+        `Invalid ${source}: rule "${rule.id}" trigger references unknown evidence "${rule.trigger.evidenceId}".`,
+      );
+    }
+
+    if (rule.trigger?.type === "accusation_partial") {
+      if (!caseDefinition.suspectIds.includes(rule.trigger.suspectId)) {
+        throw new Error(
+          `Invalid ${source}: rule "${rule.id}" trigger references non-suspect "${rule.trigger.suspectId}".`,
+        );
+      }
+
+      for (const requiredEvidenceId of rule.trigger.requiredEvidenceIds ?? []) {
+        if (!evidenceIds.has(requiredEvidenceId)) {
+          throw new Error(
+            `Invalid ${source}: rule "${rule.id}" trigger requires unknown evidence "${requiredEvidenceId}".`,
+          );
+        }
+      }
     }
 
     for (const unlockCharacterId of rule.unlockCharacterIds) {

@@ -13,9 +13,9 @@ import type {
 import {
   createRuntimeFork,
   createInvestigation,
+  getRememberedInvestigationSession,
   getInvestigation,
   getInvestigationRuntimeAudit,
-  listInvestigations,
   postAccusation,
   postMessage,
   resolveApiUrl,
@@ -625,12 +625,17 @@ export function CaseDesk({ cases, offline }: CaseDeskProps) {
     setPhase("loading");
     startTransition(async () => {
       try {
-        const sessions = await listInvestigations(caseId);
+        const rememberedSession = getRememberedInvestigationSession(caseId);
         let bootstrap: InvestigationBootstrap;
         let isFirstVisit = false;
 
-        if (sessions[0]) {
-          bootstrap = await getInvestigation(sessions[0].id);
+        if (rememberedSession) {
+          try {
+            bootstrap = await getInvestigation(rememberedSession.sessionId);
+          } catch {
+            bootstrap = await createInvestigation(caseId);
+            isFirstVisit = true;
+          }
         } else {
           bootstrap = await createInvestigation(caseId);
           isFirstVisit = true;
@@ -2233,6 +2238,19 @@ export function CaseDesk({ cases, offline }: CaseDeskProps) {
                       <p>{selectedEvidenceItem.description}</p>
                     </div>
                   </div>
+                  {selectedEvidenceItem.content?.body && (
+                    <div className="evidence-content-sheet">
+                      <span className="detail-label">
+                        {selectedEvidenceItem.content.format === "transcript"
+                          ? "Transcripcion"
+                          : selectedEvidenceItem.content.format ===
+                              "technical_report"
+                            ? "Informe tecnico"
+                            : "Documento"}
+                      </span>
+                      <p>{selectedEvidenceItem.content.body}</p>
+                    </div>
+                  )}
                   <div className="evidence-media-section">
                     <div className="evidence-media-header">
                       {selectedEvidenceAssetUrl && (
@@ -2305,10 +2323,12 @@ export function CaseDesk({ cases, offline }: CaseDeskProps) {
                           en una pestaña nueva.
                         </div>
                       )
-                    ) : (
+                    ) : !selectedEvidenceItem.content?.body ? (
                       <div className="empty-state">
                         {selectedEvidenceMediaMessage}
                       </div>
+                    ) : (
+                      <></>
                     )}
                   </div>
                 </article>

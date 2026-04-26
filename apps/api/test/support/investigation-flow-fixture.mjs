@@ -48,6 +48,9 @@ export async function assertInvestigationFlow(app) {
   assert.equal(created.payload.session.runtime.phase, "briefing");
   assert.equal(created.payload.session.runtime.currentSceneId, "scene-briefing");
   assert.equal(created.payload.session.runtime.turn, 0);
+  assert.equal(created.payload.session.runtime.threadId, created.payload.session.id);
+  assert.equal(typeof created.payload.sessionToken, "string");
+  assert.equal(created.payload.sessionToken.length > 0, true);
   assert.equal(created.payload.session.runtime.pendingChoices.length > 0, true);
 
   const sessionId = created.payload.session.id;
@@ -57,10 +60,7 @@ export async function assertInvestigationFlow(app) {
     url: "/v1/investigations?caseId=la-noche-del-medano",
   });
 
-  assert.equal(listedAfterCreate.statusCode, 200);
-  assert.equal(listedAfterCreate.payload.length, 1);
-  assert.equal(listedAfterCreate.payload[0].id, sessionId);
-  assert.equal(listedAfterCreate.payload[0].messageCount, 2);
+  assert.equal(listedAfterCreate.statusCode, 403);
 
   const resumed = await requestJson(app, {
     method: "GET",
@@ -70,6 +70,23 @@ export async function assertInvestigationFlow(app) {
   assert.equal(resumed.statusCode, 200);
   assert.equal(resumed.payload.session.id, sessionId);
   assert.equal(resumed.payload.session.messages.length, 2);
+
+  const missingTokenResume = await app.inject({
+    method: "GET",
+    url: `/v1/investigations/${sessionId}`,
+  });
+
+  assert.equal(missingTokenResume.statusCode, 403);
+
+  const invalidTokenResume = await requestJson(app, {
+    method: "GET",
+    url: `/v1/investigations/${sessionId}`,
+    headers: {
+      "x-session-token": "not-the-session-token",
+    },
+  });
+
+  assert.equal(invalidTokenResume.statusCode, 403);
 
   const firstUnlock = await requestJson(app, {
     method: "POST",
@@ -229,7 +246,7 @@ export async function assertInvestigationFlow(app) {
   assert.equal(correctAccusation.statusCode, 201);
   assert.equal(correctAccusation.payload.verdict, "correct");
   assert.equal(correctAccusation.payload.session.status, "solved");
-  assert.match(correctAccusation.payload.summary, /Nicolas Soria ejecuto el secuestro/i);
+  assert.match(correctAccusation.payload.summary, /Nicol.s Soria ejecut. el secuestro/i);
   assert.equal(
     correctAccusation.payload.session.messages.at(-1).metadata?.accusation?.verdict,
     "correct",
@@ -263,10 +280,7 @@ export async function assertInvestigationFlow(app) {
     url: "/v1/investigations?caseId=la-noche-del-medano",
   });
 
-  assert.equal(listedAfterFlow.statusCode, 200);
-  assert.equal(listedAfterFlow.payload[0].status, "solved");
-  assert.equal(listedAfterFlow.payload[0].messageCount, 10);
-  assert.match(listedAfterFlow.payload[0].lastOutcome, /Nicolas Soria ejecuto el secuestro/i);
+  assert.equal(listedAfterFlow.statusCode, 403);
 
   return {
     sessionId,
@@ -1539,11 +1553,11 @@ export async function assertRuntimeSceneSpecificLogic(app) {
   );
   assert.match(
     correctAccusation.payload.session.runtime.lastSceneSummary,
-    /resolucion cerrada:/i,
+    /resoluci.n cerrada:/i,
   );
   assert.equal(
     correctAccusation.payload.session.runtime.journal.some((entry) =>
-      /Caso cerrado sobre Nicolas Soria/i.test(entry),
+      /Caso cerrado sobre Nicol.s Soria/i.test(entry),
     ),
     true,
   );

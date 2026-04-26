@@ -95,9 +95,26 @@ export async function createTestApp(overrides = {}) {
   };
 }
 
+const sessionTokensByApp = new WeakMap();
+
 export async function requestJson(app, options) {
-  const response = await app.inject(options);
+  const tokenStore = sessionTokensByApp.get(app) ?? new Map();
+  sessionTokensByApp.set(app, tokenStore);
+  const sessionId = /\/v1\/investigations\/([^/?]+)/.exec(options.url)?.[1];
+  const sessionToken = sessionId ? tokenStore.get(sessionId) : null;
+  const headers = {
+    ...(sessionToken ? { "x-session-token": sessionToken } : {}),
+    ...(options.headers ?? {}),
+  };
+  const response = await app.inject({
+    ...options,
+    headers,
+  });
   const payload = response.body ? JSON.parse(response.body) : null;
+
+  if (payload?.session?.id && payload?.sessionToken) {
+    tokenStore.set(payload.session.id, payload.sessionToken);
+  }
 
   return {
     statusCode: response.statusCode,

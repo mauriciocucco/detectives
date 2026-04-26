@@ -71,14 +71,100 @@ const fallbackBootstrap: InvestigationBootstrap = {
 
 type RequestOptions = {
   timeoutMs?: number;
+  sessionId?: string;
 };
 
+type StoredInvestigationSession = {
+  caseId: string;
+  sessionId: string;
+  sessionToken: string;
+  updatedAt: string;
+};
+
+const SESSION_REGISTRY_STORAGE_KEY = "detectives.investigationSessions.v1";
+
+function getBrowserStorage(): Storage | null {
+  return typeof globalThis.localStorage === "undefined"
+    ? null
+    : globalThis.localStorage;
+}
+
+function readSessionRegistry(): Record<string, StoredInvestigationSession> {
+  const storage = getBrowserStorage();
+
+  if (!storage) {
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(
+      storage.getItem(SESSION_REGISTRY_STORAGE_KEY) ?? "{}",
+    );
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+
+    return parsed as Record<string, StoredInvestigationSession>;
+  } catch {
+    return {};
+  }
+}
+
+function writeSessionRegistry(
+  registry: Record<string, StoredInvestigationSession>,
+): void {
+  const storage = getBrowserStorage();
+
+  if (!storage) {
+    return;
+  }
+
+  storage.setItem(SESSION_REGISTRY_STORAGE_KEY, JSON.stringify(registry));
+}
+
+export function rememberInvestigationSession(
+  bootstrap: InvestigationBootstrap,
+): void {
+  if (!bootstrap.sessionToken) {
+    return;
+  }
+
+  writeSessionRegistry({
+    ...readSessionRegistry(),
+    [bootstrap.case.id]: {
+      caseId: bootstrap.case.id,
+      sessionId: bootstrap.session.id,
+      sessionToken: bootstrap.sessionToken,
+      updatedAt: new Date().toISOString(),
+    },
+  });
+}
+
+export function getRememberedInvestigationSession(
+  caseId: string,
+): StoredInvestigationSession | null {
+  return readSessionRegistry()[caseId] ?? null;
+}
+
+function getSessionToken(sessionId: string): string | null {
+  return (
+    Object.values(readSessionRegistry()).find(
+      (entry) => entry.sessionId === sessionId,
+    )?.sessionToken ?? null
+  );
+}
+
 async function request<T>(path: string, init?: RequestInit, options?: RequestOptions): Promise<T> {
+  const sessionToken = options?.sessionId
+    ? getSessionToken(options.sessionId)
+    : null;
   const response = await fetch(`${apiRoot}${path}`, {
     ...init,
     cache: "no-store",
     headers: {
       "Content-Type": "application/json",
+      ...(sessionToken ? { "X-Session-Token": sessionToken } : {}),
       ...(init?.headers ?? {}),
     },
     signal: AbortSignal.timeout(options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS),
@@ -109,12 +195,15 @@ export async function getCases(): Promise<{ cases: CaseSummary[]; offline: boole
 }
 
 export async function createInvestigation(caseId: string): Promise<InvestigationBootstrap> {
-  return request<InvestigationBootstrap>("/investigations", {
+  const bootstrap = await request<InvestigationBootstrap>("/investigations", {
     method: "POST",
     body: JSON.stringify({
       caseId,
     }),
   });
+
+  rememberInvestigationSession(bootstrap);
+  return bootstrap;
 }
 
 export async function listInvestigations(caseId?: string): Promise<InvestigationSessionSummary[]> {
@@ -123,7 +212,14 @@ export async function listInvestigations(caseId?: string): Promise<Investigation
 }
 
 export async function getInvestigation(sessionId: string): Promise<InvestigationBootstrap> {
-  return request<InvestigationBootstrap>(`/investigations/${sessionId}`);
+  const bootstrap = await request<InvestigationBootstrap>(
+    `/investigations/${sessionId}`,
+    undefined,
+    { sessionId },
+  );
+
+  rememberInvestigationSession(bootstrap);
+  return bootstrap;
 }
 
 export async function getInvestigationRuntimeAudit(
@@ -176,6 +272,8 @@ export async function getInvestigationRuntimeAudit(
 
   return request<InvestigationRuntimeAudit>(
     `/investigations/${sessionId}/runtime${search ? `?${search}` : ""}`,
+    undefined,
+    { sessionId },
   );
 }
 
@@ -186,7 +284,7 @@ export async function createRuntimeFork(
   return request<CreateRuntimeForkResult>(`/investigations/${sessionId}/runtime/forks`, {
     method: "POST",
     body: JSON.stringify(payload),
-  });
+  }, { sessionId });
 }
 
 export async function pruneRuntimeForks(
@@ -199,6 +297,7 @@ export async function pruneRuntimeForks(
       method: "POST",
       body: JSON.stringify(payload),
     },
+    { sessionId },
   );
 }
 
@@ -211,6 +310,7 @@ export async function postMessage(
     body: JSON.stringify(payload),
   }, {
     timeoutMs: CHAT_REQUEST_TIMEOUT_MS,
+    sessionId,
   });
 }
 
@@ -222,6 +322,7 @@ export async function requestPlayerChoiceInterrupt(
     {
       method: "POST",
     },
+    { sessionId },
   );
 }
 
@@ -233,6 +334,7 @@ export async function requestAccusationReviewInterrupt(
     {
       method: "POST",
     },
+    { sessionId },
   );
 }
 
@@ -246,6 +348,7 @@ export async function resumePlayerChoiceInterrupt(
       method: "POST",
       body: JSON.stringify(payload),
     },
+    { sessionId },
   );
 }
 
@@ -259,6 +362,7 @@ export async function resumeAccusationReviewInterrupt(
       method: "POST",
       body: JSON.stringify(payload),
     },
+    { sessionId },
   );
 }
 
@@ -269,5 +373,5 @@ export async function postAccusation(
   return request<AccusationResult>(`/investigations/${sessionId}/accusations`, {
     method: "POST",
     body: JSON.stringify(payload),
-  });
+  }, { sessionId });
 }
