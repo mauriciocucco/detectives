@@ -406,9 +406,9 @@ textarea:focus-visible {
 .selector-card {
   width: 100%;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr;
   gap: 12px;
-  align-items: center;
+  align-items: start;
   padding: 12px 14px;
   border: none;
   border-radius: 14px;
@@ -470,15 +470,17 @@ textarea:focus-visible {
 }
 
 .selector-tag {
-  align-self: center;
-  padding: 6px 10px;
+  grid-column: 2;
+  justify-self: end;
+  padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid rgba(245, 197, 125, 0.18);
   color: var(--accent);
   font-family: var(--font-mono), monospace;
-  font-size: 0.8rem;
+  font-size: 0.68rem;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
+  opacity: 0.75;
 }
 
 .panel-subsection {
