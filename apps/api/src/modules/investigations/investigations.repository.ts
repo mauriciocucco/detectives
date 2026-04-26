@@ -282,7 +282,12 @@ export class InvestigationsRepository {
     return this.databaseService.isEnabled();
   }
 
+  private isValidSessionId(sessionId: string): boolean {
+    return /^\d+$/.test(sessionId);
+  }
+
   async setSessionToken(sessionId: string, token: string): Promise<void> {
+    if (!this.isValidSessionId(sessionId)) return;
     await this.databaseService.query(
       `UPDATE investigation_sessions SET session_token = $2 WHERE investigation_session_id = $1`,
       [sessionId, token],
@@ -290,6 +295,7 @@ export class InvestigationsRepository {
   }
 
   async getSessionToken(sessionId: string): Promise<string | null> {
+    if (!this.isValidSessionId(sessionId)) return null;
     const result = await this.databaseService.query<{
       session_token: string | null;
     }>(
@@ -486,6 +492,7 @@ export class InvestigationsRepository {
     sessionId: string,
     client?: PoolClient,
   ): Promise<InvestigationSession | null> {
+    if (!this.isValidSessionId(sessionId)) return null;
     const queryable: Queryable = client ?? {
       query: this.databaseService.query.bind(this.databaseService),
     };
